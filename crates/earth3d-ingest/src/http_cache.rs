@@ -75,10 +75,16 @@ impl HttpCache {
         }
         let bytes = fetch_with_retry(&self.agent, url, None)?;
         fs::create_dir_all(&cache_dir).map_err(|source| IngestError::Io {
-            path: cache_dir,
+            path: cache_dir.clone(),
             source,
         })?;
-        let part = cache_path.with_extension("bin.part");
+        // Parallel callers may miss on the same URL at once; a temporary file of its own lets
+        // each finish and rename whole, where a shared one is renamed away under the slower.
+        let part = cache_dir.join(format!(
+            "{key}.{}.{:?}.part",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         fs::write(&part, &bytes).map_err(|source| IngestError::Io {
             path: part.clone(),
             source,
@@ -464,3 +470,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests;
